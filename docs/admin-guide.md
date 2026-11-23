@@ -256,6 +256,23 @@ Service-Schnittstelle COM1 aus. home-central holt sich davon Zustand, Störung u
   der Seite *Verlauf* fest. Braucht auf dem Server `python3-matplotlib` (installiert `install.sh`
   ab 0.8.0; bei älteren Installationen einmal
   `sudo apt install --no-install-recommends python3-matplotlib`, ca. 70 MB).
+- Telegram (ab 0.12.1): **`@bot nachlegen`** gibt eine Empfehlung, wie viel Holz beim nächsten
+  Anfeuern sinnvoll ist. Grundlage ist der berechnete Pufferladezustand (Puffer oben/mitte/unten,
+  Grenzen `hz_buf_min`/`hz_buf_max`): Eine Auswertung von 36 Abbränden (23.10.–22.11.2026) zeigte,
+  dass die Heizphase fast immer ~5 h dauert und danach der Puffer voll ist – übriges Holz brennt in der
+  ineffizienten **Feuererhaltung** ab. Entscheidend ist der Puffer *vor* dem Anfeuern, die
+  Außentemperatur spielt keine Rolle.
+
+  | Puffer geladen | Empfehlung | Feuererhaltung bisher (Median) |
+  |---|---|---|
+  | bis 15 % | ✅ volle Ladung | 0 % |
+  | 16–35 % | 🟡 etwas weniger als voll | 36 % |
+  | 36–60 % | 🟠 halbe Ladung oder später anfeuern | 55 % |
+  | über 60 % | ⛔ noch nicht anfeuern | 68 % |
+
+  Brennt der Kessel noch (Anheizen/Heizen/Feuererhaltung), gibt es keine Empfehlung, nur den
+  Pufferstand. Meldet der Kessel einen Wert „Holzmenge“, wird er mit angezeigt. Die Stufen stehen in
+  `hc/heizung.py` (`NACHLEGEN_STUFEN`); die Holzmenge selbst wird nicht erfasst.
 - **Meldungen** (in die Telegram-Gruppe, zusätzlich an ntfy, wenn dort Warnungen an sind):
   - **Störung**: Meldet der Kessel eine Störung, kommt sie einmal; eine andere Störung wird neu gemeldet,
     danach „Heizungsstörung behoben“.

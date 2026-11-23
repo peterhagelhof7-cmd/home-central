@@ -309,6 +309,26 @@ def buffer_charge(temps: list[float]) -> int | None:
     return round(100 * sum(parts) / len(parts))
 
 
+# Empfehlung "nachlegen" (Bot): Auswertung 36 Abbraende 23.10.-22.11.2026. Die Heizphase
+# dauert fast immer ~5 h, danach ist der Puffer voll; Holz, das dann noch brennt, landet in
+# der Feuererhaltung (ineffizient). Entscheidend ist der Puffer VOR dem Anfeuern, nicht die
+# Aussentemperatur. (bis %, Symbol, Empfehlung, Median Feuererhaltung in % der Brenndauer)
+NACHLEGEN_STUFEN = [
+    (15, "✅", "volle Ladung passt", 0),
+    (35, "\U0001F7E1", "etwas weniger als eine volle Ladung", 36),
+    (60, "\U0001F7E0", "nur eine halbe Ladung – oder später anfeuern", 55),
+    (101, "⛔", "noch nicht anfeuern – der Puffer reicht noch", 68),
+]
+
+
+def nachlegen_stufe(charge: int) -> tuple[str, str, int]:
+    """Puffer-Ladezustand (eigene Berechnung, %) -> (Symbol, Empfehlung, Feuererhaltung-Median %)."""
+    for limit, icon, text, fe in NACHLEGEN_STUFEN:
+        if charge <= limit:
+            return icon, text, fe
+    return NACHLEGEN_STUFEN[-1][1:]
+
+
 def fmt_value(v: dict) -> str:
     val = v.get("v")
     if val is None:

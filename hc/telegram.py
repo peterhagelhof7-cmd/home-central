@@ -423,6 +423,53 @@ async def cmd_heizung():
     await send(heizung.build_text(poller.data("heizung"), age, p.error if p else ""))
 
 
+async def cmd_nachlegen():
+    """'nachlegen' -> Empfehlung, wie viel Holz beim naechsten Anfeuern (aus dem Pufferstand)."""
+    if not heizung.enabled():
+        return await send("\U0001FAB5 Nachlegen: Heizung ist nicht eingerichtet.")
+    await poller.refresh_now("heizung")
+    j = poller.data("heizung") or {}
+    reason = heizung.offline_reason()
+    if not j or reason:
+        return await send(f"\U0001FAB5 Nachlegen: keine aktuellen Heizungsdaten ({reason or 'noch nichts empfangen'}).")
+    roles = hz_effective_roles()
+    by_key = {v.get("k"): v.get("v") for v in j.get("values") or []}
+
+    def val(rid):
+        v = hz_current(rid, roles)
+        if v is None:
+            v = by_key.get(roles.get(rid))
+        return v if isinstance(v, (int, float)) else None
+
+    state = str(j.get("state") or "")
+    temps = [val(r) for r in ("puffer_oben", "puffer_mitte", "puffer_unten")]
+    charge = heizung.buffer_charge(temps) if all(t is not None for t in temps) else None
+    lines = []
+    if heizung.is_burning(state) or "feuererhaltung" in state.lower():
+        # Puffer laedt gerade -> Empfehlung erst nach "Feuer aus" sinnvoll
+        lines.append(f"\U0001F525 Der Kessel brennt noch ({state}) – jetzt nicht nachlegen.")
+        if charge is not None:
+            lines.append("Puffer oben/mitte/unten: " + " / ".join(f"{t:.0f}" for t in temps)
+                         + f" °C · {charge} % geladen")
+        return await send("\n".join(lines))
+    if heizung.is_door_open(state):
+        lines.append("\U0001F6AA Kesseltür ist offen.")
+    if charge is None:
+        lines.append("\U0001FAB5 Nachlegen: Pufferwerte fehlen – keine Empfehlung möglich "
+                     "(Rollen Puffer oben/mitte/unten auf der Seite Verlauf prüfen).")
+    else:
+        icon, text, fe = heizung.nachlegen_stufe(charge)
+        lines.append(f"{icon} Nachlegen: {text}." if not lines else f"Fürs nächste Anfeuern: {text}.")
+        lines.append("Puffer oben/mitte/unten: " + " / ".join(f"{t:.0f}" for t in temps)
+                     + f" °C · {charge} % geladen")
+        lines.append(f"Bei diesem Pufferstand gingen bisher im Mittel {fe} % der Brenndauer in die Feuererhaltung.")
+    holz = next((v for v in j.get("values") or [] if "holzmenge" in str(v.get("n") or "").lower()
+                 and v.get("v") is not None), None)
+    if holz:
+        lines.append(f"Kessel: {holz['n']} {heizung.fmt_value(holz)}")
+    await send("\n".join(lines))
+
+
 async def cmd_heizung_verlauf(low: str):
     """'heizung verlauf [stunden]' -> Diagramm aus der Verlaufs-Datenbank."""
     m = re.search(r"verlauf\s+(\d{1,3})", low)
@@ -455,6 +502,7 @@ async def send_help():
         "• kurse – BTC und EUR-USD (24h-Trend)\n"
         "• heizung – Zustand, Störung und Werte der Heizung (esp-p4d)\n"
         f"• heizung verlauf [Stunden] – Temperatur-Diagramm (ohne Angabe {heizchart.DEFAULT_HOURS} h)\n"
+        "• nachlegen – Empfehlung, wie viel Holz beim nächsten Anfeuern\n"
         "• kino – aktuelles Kinoprogramm\n"
         "• kino preview – Programm ab nächster Woche\n"
         "• therapy – Medikamenten-Bestände (auch: medikamente)\n"
@@ -488,6 +536,8 @@ async def handle_command(text: str):
         return await cmd_nacht()
     if "kurse" in low:
         return await cmd_kurse()
+    if "nachlegen" in low:
+        return await cmd_nachlegen()
     if "heizung" in low and "verlauf" in low:
         return await cmd_heizung_verlauf(low)
     if "heizung" in low:
