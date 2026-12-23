@@ -23,11 +23,11 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import config, device, heizung, history, meshcore, net, ntfy, poller, telegram, therapy
+from . import config, device, heizung, history, meshcore, net, ntfy, poller, shelly, telegram, therapy
 from .sources import extra, kalender, muell, openmeteo, owm, simple
 from .tz import now
 
-__version__ = "0.12.1"
+__version__ = "0.13.0"
 HERE = os.path.dirname(__file__)
 log = logging.getLogger("hc")
 
@@ -66,6 +66,7 @@ def make_pollers():
     P("space", "Nachtobjekte (N2YO/NASA)", extra.space, 2 * 3600, retry=15 * 60)
     P("meshcore", "MeshCore-Gateway (Kanäle → Telegram)", meshcore.poll, 15, retry=60)
     P("heizung", "Heizung (esp-p4d)", heizung.poll, 30, retry=60)
+    P("shelly", "Shellys (shelly-watcher)", shelly.poll, 30, retry=30)
     P("openmeteo", "Stundenvorhersage (Open-Meteo)", openmeteo.poll, 3 * 3600, retry=30 * 60)
 
 
@@ -73,7 +74,7 @@ def make_pollers():
 REFRESH_ON = {
     "owm_": ["owm"], "nina_": ["nina"], "fb_": ["fritzbox"], "muell_": ["muell"], "kino_": ["kino"],
     "planes_": ["planes", "space", "dwd", "openmeteo"], "space_": ["space"], "n2yo_": ["space"], "nasa_": ["space"],
-    "mc_": ["meshcore"], "hz_": ["heizung"],
+    "mc_": ["meshcore"], "hz_": ["heizung"], "sh_": ["shelly"],
 }
 
 
@@ -92,7 +93,8 @@ async def lifespan(app: FastAPI):
     for p in poller.POLLERS.values():
         p.start()
     tasks = [asyncio.create_task(telegram.bot_loop()), asyncio.create_task(telegram.push_loop()),
-             asyncio.create_task(_housekeeping()), asyncio.create_task(history.loop())]
+             asyncio.create_task(_housekeeping()), asyncio.create_task(history.loop()),
+             asyncio.create_task(shelly.loop())]
     log.info("home-central %s gestartet", __version__)
     yield
     for t in tasks:
@@ -198,15 +200,16 @@ async def settings_get(req: Request, msg: str = ""):
         "c": cfg, "slides": config.slide_catalog(), "termine": kalender.termine(), "bl": kalender.BL_NAMES,
         "catalog": muell.AWIDO_CATALOG, "msg": msg, "api_token": config.secret("api_token"),
         "host": req.url.hostname, "gw": simple.default_gateway(),
-        "has": {k: bool(str(cfg.get(k, "")).strip()) for k in ("owm_key", "n2yo_key", "nasa_key", "tg_token", "mc_key", "hz_key")},
+        "has": {k: bool(str(cfg.get(k, "")).strip()) for k in ("owm_key", "n2yo_key", "nasa_key", "tg_token", "mc_key", "hz_key", "sh_key")},
         "mc": meshcore.last, "mc_sel": meshcore.selected(), "mc_err": (poller.POLLERS["meshcore"].error if "meshcore" in poller.POLLERS else ""),
-        "hz": heizung.last, "hz_err": poller.POLLERS["heizung"].error})
+        "hz": heizung.last, "hz_err": poller.POLLERS["heizung"].error,
+        "sh": shelly.last, "sh_err": poller.POLLERS["shelly"].error})
 
 
-SECRET_KEYS = {"owm_key", "n2yo_key", "nasa_key", "tg_token", "mc_key", "hz_key"}
+SECRET_KEYS = {"owm_key", "n2yo_key", "nasa_key", "tg_token", "mc_key", "hz_key", "sh_key"}
 SLIDE_KEY = re.compile(r"^sl_[a-z0-9_]{1,12}$")
 INT_LIMITS = {"brightness": (5, 100), "bl_floor": (0, 95), "slide_sec": (3, 120),
-              "hz_buf_min": (0, 90), "hz_buf_max": (20, 100)}
+              "hz_buf_min": (0, 90), "hz_buf_max": (20, 100), "sh_cycle_sec": shelly.CYCLE_RANGE}
 
 
 @app.post("/settings/save")
@@ -537,6 +540,90 @@ async def heizung_test(req: Request):
     return RedirectResponse(f"/settings?msg={quote(msg)}#heizung", status_code=303)
 
 
+# --- Shellys (shelly-watcher) -------------------------------------------------------
+def _sh_back(msg: str = "", anchor: str = ""):
+    return RedirectResponse(f"/shelly?msg={quote(msg)}" + (f"#{anchor}" if anchor else ""), status_code=303)
+
+
+@app.get("/shelly", response_class=HTMLResponse)
+async def shelly_page(req: Request, msg: str = "", edit: str = ""):
+    if (r := need_login(req)):
+        return r
+    p, rows = poller.POLLERS["shelly"], shelly.rules()
+    return templates.TemplateResponse(req, "shelly.html", {
+        "msg": msg, "on": shelly.enabled(), "err": p.error, "ago": _ago(p.ok_ts), "can_act": shelly.last["actions"],
+        "targets": shelly.targets(), "rules": rows, "edit": next((x for x in rows if x["id"] == edit), None),
+        "actions": shelly.ACTIONS, "lim": shelly.LIMITS, "cycle_sec": shelly.cycle_seconds(),
+        "events": shelly.events(), "tg_ok": telegram.configured(), "version": __version__})
+
+
+@app.post("/shelly/act")
+async def shelly_act(req: Request, target: str = Form(""), action: str = Form("")):
+    if (r := need_login(req)):
+        return r
+    if action not in shelly.ACTIONS:
+        return _sh_back("Unbekannte Aktion")
+    secs = shelly.cycle_seconds()
+    try:
+        msg = await shelly.act(target, action, secs)
+        shelly._event(f"Weboberfläche: {msg}")
+    except shelly.NotDone as e:
+        return _sh_back(f"Nichts geschaltet: {e}")
+    except shelly.Unconfirmed as e:
+        msg = f"Befehl gesendet, aber nicht bestätigt: {e}"
+        shelly._event(f"Weboberfläche: {msg}")
+    if action == "cycle":
+        shelly.verify_later(target, secs)
+    await poller.refresh_now("shelly")
+    return _sh_back(msg)
+
+
+@app.post("/shelly/locked")
+async def shelly_locked(req: Request):
+    if (r := need_login(req)):
+        return r
+    form = await req.form()
+    shelly.set_locked([x for x in form.getlist("lock") if isinstance(x, str)])
+    return _sh_back("Sperren gespeichert", "sperren")
+
+
+@app.post("/shelly/rule")
+async def shelly_rule(req: Request):
+    if (r := need_login(req)):
+        return r
+    try:
+        shelly.save_rule({k: v for k, v in (await req.form()).items() if isinstance(v, str)})
+    except ValueError as e:
+        return _sh_back(f"Nicht gespeichert: {e}", "neu")
+    return _sh_back("Automatik gespeichert", "automatik")
+
+
+@app.post("/shelly/rule/{rid}/{what}")
+async def shelly_rule_change(req: Request, rid: str, what: str):
+    if (r := need_login(req)):
+        return r
+    return _sh_back("Geändert" if shelly.change_rule(rid, what) else "Automatik nicht gefunden", "automatik")
+
+
+@app.post("/settings/shelly/test")
+async def shelly_test(req: Request):
+    if (r := need_login(req)):
+        return r
+    if not shelly.base_url() or not str(config.get("sh_key")).strip():
+        msg = "Erst Adresse und API-Schlüssel speichern."
+    else:
+        try:
+            j = await shelly._get("/api/v1/summary")
+            if j.get("name") != "shelly-watcher":
+                raise RuntimeError("Antwort kommt nicht von einem shelly-watcher")
+            shelly.last.update(version=j.get("version", ""), actions=bool(j.get("actions_enabled")))
+            msg = (f"Verbunden mit shelly-watcher {j.get('version')}: {(j.get('counts') or {}).get('total', 0)} Geräte, Schalten "
+                   + ("freigegeben" if j.get("actions_enabled") else "NICHT freigegeben (dort: Einstellungen → API)"))
+        except Exception as e:  # noqa: BLE001
+            msg = f"Fehler: {e or type(e).__name__}"[:200]
+    return RedirectResponse(f"/settings?msg={quote(msg)}#shelly", status_code=303)
+
+
 @app.get("/api/awido")
 async def api_awido(req: Request, step: str = "", client: str = "", id: str = ""):
     if not logged_in(req):
@@ -630,7 +717,7 @@ def config_mirror() -> dict:
     sie im Geraet nie einen vorhandenen Key loeschen."""
     out = {}
     for k, v in config.all_values().items():
-        if k in MIRROR_SKIP or k.startswith(("sl_", "ntfy_", "mc_", "hz_")):
+        if k in MIRROR_SKIP or k.startswith(("sl_", "ntfy_", "mc_", "hz_", "sh_")):
             continue
         if k == "termine":
             v = json.dumps(v, ensure_ascii=False, separators=(",", ":"))

@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}home-central Shellys{% endblock %}
+{% block body %}
+<div class="top">
+  <h1>Shellys</h1>
+  <nav><a class="navbtn" href="/">&larr; &Uuml;bersicht</a><a class="navbtn" href="/settings#shelly">&#9881; Einstellungen</a></nav>
+</div>
+{% if msg %}<div class="msg">{{ msg }}</div>{% endif %}
+{% if not on %}<div class="msg">Noch nicht eingerichtet: Adresse und API-Schlüssel des shelly-watcher unter <a href="/settings#shelly" style="color:inherit">Einstellungen</a> eintragen.</div>
+{% elif err %}<div class="msg">shelly-watcher nicht erreichbar: {{ err }}</div>
+{% elif can_act == False %}<div class="msg">Nur Anzeige: Im shelly-watcher ist unter Einstellungen &rarr; API &bdquo;Aktionen erlauben&ldquo; aus.</div>{% endif %}
+
+<div class="card">
+  <h2>Schalten</h2>
+  <div class="sub">letzter Abruf {{ ago }} &middot; &bdquo;Aus/Ein&ldquo; schaltet nach {{ cycle_sec }} s von selbst wieder ein</div>
+  {% for t in targets %}
+  <div class="sh-row">
+    <div><span class="dot {{ 'bad' if t.status != 'online' else 'ok' if t.on else 'idle' }}"></span><b>{{ t.label }}</b>
+      <div class="st" style="margin:2px 0 0 16px">{{ 'nicht erreichbar' if t.status != 'online' else 'an' if t.on else 'aus' }}{% if t.on and t.power is not none and t.status == 'online' %} &middot; {{ '%.0f'|format(t.power) }} W{% endif %}{% if t.locked %} &middot; gesperrt{% endif %}</div></div>
+    {% if can_act and not t.locked and t.status == 'online' and not err %}
+    <form method="post" action="/shelly/act" onsubmit="return sh_ask(event)" data-label="{{ t.label }}">
+      <input type="hidden" name="target" value="{{ t.id }}">
+      {% if t.on %}<button name="action" value="off" class="red">Aus</button>
+      {% if t.kind == 'switch' %}<button name="action" value="cycle" class="grey">Aus/Ein</button>{% endif %}
+      {% else %}<button name="action" value="on">Ein</button>{% endif %}
+    </form>
+    {% endif %}
+  </div>
+  {% else %}<div class="st" style="margin-top:0">Keine schaltbaren Shellys bekannt.</div>
+  {% endfor %}
+</div>
+
+<div class="card" id="automatik">
+  <h2>Automatik</h2>
+  <div class="sub">schaltet, wenn das Internet oder ein Gerät im Netz länger nicht erreichbar ist &middot; geprüft alle 30 s</div>
+  {% if rules and not tg_ok %}<div class="st err">Telegram ist nicht eingerichtet &ndash; Meldungen der Automatik kommen dann nur über ntfy.</div>{% endif %}
+  {% for r in rules %}
+  <div class="sh-rule">
+    <div><span class="dot {{ 'idle' if not r.on else 'bad' if r.down is not none else 'ok' }}"></span>{{ r.text }}</div>
+    <div class="st" style="margin:2px 0 0 16px">höchstens {{ r.tries }}&times;{% if r.tries > 1 %}, dazwischen {{ r.pause }} min Pause{% endif %}
+      {% if not r.on %}&middot; aus{% elif r.down is not none %}&middot; gerade nicht erreichbar seit {{ r.down }} min, {{ r.runs }}&times; geschaltet{% endif %}</div>
+    {% if r.missing %}<div class="err">Dieser Shelly ist gerade nicht bekannt.</div>{% elif r.locked %}<div class="err">Dieser Shelly ist gesperrt, die Automatik schaltet ihn nicht.</div>{% endif %}
+    <div class="sh-actions">
+      <a class="btn grey" href="/shelly?edit={{ r.id }}#neu">bearbeiten</a>
+      <form method="post" action="/shelly/rule/{{ r.id }}/toggle"><button type="submit" class="grey">{{ 'ausschalten' if r.on else 'einschalten' }}</button></form>
+      <form method="post" action="/shelly/rule/{{ r.id }}/del" onsubmit="return confirm('Automatik löschen?')"><button type="submit" class="red">löschen</button></form>
+    </div>
+  </div>
+  {% else %}<div class="st" style="margin-top:0">Noch keine Automatik angelegt.</div>
+  {% endfor %}
+</div>
+
+<div class="card" id="neu">
+  {% set e = edit %}
+  <h2>{{ 'Automatik bearbeiten' if e else 'Neue Automatik' }}</h2>
+  {% if targets or e %}
+  <form method="post" action="/shelly/rule">
+    {% if e %}<input type="hidden" name="id" value="{{ e.id }}">{% endif %}
+    <label>Wenn nicht erreichbar</label>
+    <select name="trigger" id="sh-tr">
+      <option value="internet">Internet</option>
+      <option value="host" {{ 'selected' if e and e.host }}>ein Gerät im Netz</option>
+    </select>
+    <div id="sh-host"><label>Adresse (IP, optional mit :Port; ohne Angabe Port 80)</label>
+      <input type="text" name="host" maxlength="206" value="{{ e.host if e }}" placeholder="192.168.1.20 oder 192.168.1.20:22"></div>
+    <label>länger als (Minuten)</label>
+    <input type="number" name="minutes" min="{{ lim.minutes[0] }}" max="{{ lim.minutes[1] }}" required value="{{ e.minutes if e else 10 }}">
+    <label>dann diesen Shelly</label>
+    <select name="target" required>
+      {% if e and e.missing %}<option value="{{ e.target }}" selected>{{ e.label or e.target }} (gerade nicht bekannt)</option>{% endif %}
+      {% for t in targets %}<option value="{{ t.id }}" {{ 'selected' if e and e.target == t.id }}>{{ t.label }}{{ ' (gesperrt)' if t.locked }}</option>{% endfor %}
+    </select>
+    <select name="action" id="sh-ac" style="margin-top:8px">
+      {% for k, v in actions.items() %}<option value="{{ k }}" {{ 'selected' if e and e.action == k }}>{{ v }}</option>{% endfor %}
+    </select>
+    <div id="sh-sec"><label>Sekunden aus</label>
+      <input type="number" name="seconds" min="{{ lim.seconds[0] }}" max="{{ lim.seconds[1] }}" required value="{{ e.seconds if e else cycle_sec }}"></div>
+    <div id="sh-rep"><label>Höchstens so viele Versuche je Ausfall</label>
+      <input type="number" name="tries" min="{{ lim.tries[0] }}" max="{{ lim.tries[1] }}" required value="{{ e.tries if e else 3 }}">
+      <label>Pause zwischen zwei Versuchen (Minuten)</label>
+      <input type="number" name="pause" min="{{ lim.pause[0] }}" max="{{ lim.pause[1] }}" required value="{{ e.pause if e else 15 }}"></div>
+    <button type="submit">Speichern</button>
+    {% if e %}<a class="btn grey" href="/shelly#automatik">Abbrechen</a>{% endif %}
+  </form>
+  <div class="st">Die Pause muss länger sein, als Router oder Modem zum Hochfahren brauchen. &bdquo;Internet&ldquo; gilt erst als weg,
+    wenn drei unabhängige Server (Cloudflare, Quad9, Google) gleichzeitig nicht antworten. Meldungen während eines
+    Internetausfalls kommen nach, sobald die Verbindung wieder steht.</div>
+  {% else %}<div class="st">Erst möglich, wenn Shellys bekannt sind.</div>{% endif %}
+</div>
+
+{% if targets %}
+<div class="card" id="sperren">
+  <h2>Sperren</h2>
+  <div class="sub">gesperrte Shellys schaltet home-central nie &ndash; weder per Telegram noch per Automatik oder hier</div>
+  <form method="post" action="/shelly/locked">
+    {% for t in targets %}<label class="cb"><input type="checkbox" name="lock" value="{{ t.id }}" {{ 'checked' if t.locked }}> {{ t.label }}</label>{% endfor %}
+    <button type="submit">Speichern</button>
+  </form>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>Zuletzt geschaltet</h2>
+  {% if events %}<table>{% for e in events %}<tr><th style="white-space:nowrap">{{ e.when }}</th><td>{{ e.text }}</td></tr>{% endfor %}</table>
+  {% else %}<div class="st" style="margin-top:0">Noch nichts.</div>{% endif %}
+  <div class="st">Telegram: <code>shelly</code> (Liste), <code>stop Name</code>, <code>start Name</code>, <code>cycle Name</code> oder <code>cycle Name 30s</code> &ndash; jeweils mit @Bot davor.</div>
+</div>
+<div class="st" style="text-align:center">home-central {{ version }}</div>
+
+<script>
+function sh_ask(ev){let a=ev.submitter&&ev.submitter.value,l=ev.target.dataset.label;
+return a==='on'||confirm(l+(a==='off'?' ausschalten?':' aus- und wieder einschalten?'));}
+(function(){let t=document.getElementById('sh-tr'),a=document.getElementById('sh-ac');if(!t)return;
+let s=(id,on)=>document.getElementById(id).style.display=on?'':'none';
+function u(){s('sh-host',t.value==='host');s('sh-sec',a.value==='cycle');s('sh-rep',a.value==='cycle'||a.value==='reboot');}
+t.onchange=a.onchange=u;u();})();
+</script>
+{% endblock %}

@@ -11,7 +11,7 @@ import time
 from collections import deque
 from datetime import date, datetime, timedelta
 
-from . import config, device, heizchart, heizung, meshcore, net, ntfy, poller, therapy
+from . import config, device, heizchart, heizung, meshcore, net, ntfy, poller, shelly, therapy
 from .history import current_value as hz_current, effective_roles as hz_effective_roles, roles as hz_roles  # "history" = Chatverlauf
 from .sources import extra, kalender, simple
 from .tz import TZ, now, today_iso
@@ -503,17 +503,23 @@ async def send_help():
         "• heizung – Zustand, Störung und Werte der Heizung (esp-p4d)\n"
         f"• heizung verlauf [Stunden] – Temperatur-Diagramm (ohne Angabe {heizchart.DEFAULT_HOURS} h)\n"
         "• nachlegen – Empfehlung, wie viel Holz beim nächsten Anfeuern\n"
+        "• shelly – alle Shellys mit Zustand\n"
+        "• stop / start / cycle <Name> – Shelly aus / ein / aus und wieder ein (cycle <Name> 30s)\n"
         "• kino – aktuelles Kinoprogramm\n"
         "• kino preview – Programm ab nächster Woche\n"
         "• therapy – Medikamenten-Bestände (auch: medikamente)\n"
         "• neu termin JJJJ-MM-TT Text – Termin anlegen")
 
 
-async def handle_command(text: str):
+async def handle_command(text: str, sent_ts: float = 0):
     bot = _st["botname"]
     low = text.lower()
     if not bot or f"@{bot}" not in low:
         return
+    # Zuerst und nur am Anfang der Nachricht: Shelly-Namen koennen andere Befehlswoerter enthalten
+    cmd = re.sub(rf"@{re.escape(bot)}\b", " ", text, flags=re.I).strip()
+    if shelly.is_command(cmd):
+        return await send(await shelly.command(cmd, sent_ts))
     i = low.find("neu termin")
     if i >= 0:
         return await cmd_new_termin(text[i + len("neu termin"):])
@@ -583,7 +589,7 @@ async def _process(updates: list, execute: bool):
             await ntfy.group_message(sender, m["text"])
         if execute:
             try:
-                await handle_command(m["text"])
+                await handle_command(m["text"], m.get("date") or 0)
             except Exception:
                 log.exception("Kommando fehlgeschlagen")
 

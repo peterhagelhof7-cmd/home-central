@@ -24,6 +24,9 @@ Kopplung, Betrieb, Fehlersuche).
   Holzmenge), bei Problemen des esp-p4d selbst (Absturz, WLAN, Temperatur, Speicher, COM1) oder wenn
   keine Daten mehr kommen; **Verlauf** aller Heizungs-, Innenraum- und Wetterwerte
   plus stündliche Vorhersage (Open-Meteo) als Grundlage einer späteren Anfeuer-Empfehlung (Admin-Guide 3.7)
+- **Shellys** über den [shelly-watcher](https://github.com/peterhagelhof7-cmd/shelly-watcher) (ab 1.3.0, API mit
+  Schlüssel): Seite zum Schalten, Telegram-Befehle `@bot shelly`, `stop`/`start`/`cycle <Name>` und **Automatiken**
+  wie „Internet 10 min nicht erreichbar → Router-Shelly aus- und wieder einschalten“ (Admin-Guide 3.10)
 - **Medikamente (therapy)**: Medikamente je Person mit Packungsgröße, Dosis (täglich oder wöchentlich,
   halbe erlaubt) und Bestand; der Rest wird ausgerechnet. Sonntags mit der Kino-Vorschau kommt
   „Medikament nachbestellen“, bei knapper Reichweite sofort; `@bot therapy` zeigt alle Bestände.

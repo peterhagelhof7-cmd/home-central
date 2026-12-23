@@ -381,6 +381,49 @@ steht dort der Grund. Puffer und Außentemperatur kommen über die Rollen der Se
 Startet home-central erst nach dem jeweiligen Zeitpunkt (Update, Neustart), wird die Meldung an diesem
 Tag nicht nachgeholt. Tagesübersicht, Wochenliste und Müll-Erinnerung gehen auch an ntfy (3.5).
 
+### 3.10 Shellys über den shelly-watcher (ab 0.13.0)
+
+home-central spricht nicht direkt mit den Shellys, sondern mit dem
+**[shelly-watcher](https://github.com/peterhagelhof7-cmd/shelly-watcher)** (ab 1.3.0).
+
+1. Im shelly-watcher unter **Einstellungen**: Web-Passwort setzen, unter **API** einen Schlüssel erzeugen und
+   zum Schalten **Aktionen erlauben** einschalten (ohne: nur Anzeige).
+2. In home-central: **Einstellungen → Shellys (shelly-watcher)**: Adresse und Schlüssel eintragen,
+   **Anbindung aktiv**, speichern, **Verbindung testen**.
+
+**Telegram** (immer mit `@bot`, der Befehl steht am Anfang):
+
+| Befehl | Wirkung |
+|---|---|
+| `shelly` | alle schaltbaren Shellys mit Zustand und Leistung, aktive Automatiken |
+| `stop Name` (auch `aus`) | ausschalten |
+| `start Name` (auch `ein`) | einschalten |
+| `cycle Name`, `cycle Name 30s` | ausschalten und nach 10 s (einstellbar) bzw. 30 s wieder ein |
+
+- **Name** ist der Gerätename im shelly-watcher; Groß/klein, Leerzeichen und Bindestriche sind egal. Bei mehreren
+  Kanälen der Kanalname oder die Nummer (`stop Heizraum 2`). Kanalnamen kennt der shelly-watcher erst nach der
+  ersten Sicherung des Geräts. Geschaltet wird nur bei genau einem exakten Treffer, sonst kommen Vorschläge.
+- **cycle** schaltet der Shelly selbst wieder ein (Timer im Gerät). Deshalb funktioniert es auch, wenn am Shelly
+  der Router hängt. Ein ausgeschalteter Shelly bleibt aus. Danach meldet home-central, ob er wieder an ist.
+- Befehle, die älter als **2 min** sind (Internetausfall), werden nicht mehr ausgeführt.
+- Schalten kann **jeder in der Telegram-Gruppe**. Einzelne Kanäle lassen sich auf der Seite *Shellys* **sperren**;
+  die Sperre gilt für Telegram, Automatik und Weboberfläche von home-central.
+
+**Automatik** (Seite *Shellys*): *Internet* oder *ein Gerät im Netz* länger als X min nicht erreichbar → Shelly
+aus/ein, aus, ein oder neu starten.
+
+- **Internet** gilt als weg, wenn 1.1.1.1, 9.9.9.9 und 8.8.8.8 (Port 443, ohne DNS) gleichzeitig nicht antworten.
+  Ein **Gerät** wird per TCP geprüft (ohne Angabe Port 80); auch „Port geschlossen“ zählt als erreichbar.
+  Verwirft das Gerät Pakete auf dem Port, einen offenen Port angeben, z. B. `192.168.1.20:22`.
+- Geprüft wird alle 30 s, eine erfolgreiche Prüfung setzt die Zeit zurück. Je Ausfall höchstens so viele Versuche
+  wie eingestellt (Standard 3) mit Pause dazwischen (Standard 15 min). Die Pause muss länger sein, als Router oder
+  Modem zum Hochfahren brauchen. Konnte sicher nichts geschaltet werden, folgt nach 2 min ein neuer Anlauf.
+- Meldungen gehen an Telegram und ntfy (Warnungen). Während eines Internetausfalls werden sie gesammelt und mit
+  Uhrzeit nachgeliefert. Die Automatik braucht home-central, shelly-watcher und Shelly im selben, laufenden
+  LAN/WLAN: Hängt auch der Switch oder Access Point am Shelly, geht nur `cycle`.
+- Regeln, Sperren und Zählerstand: `/var/lib/home-central/shelly.json` (nicht im Einstellungs-Export). Ein Neustart
+  setzt die Zahl der Versuche nicht zurück.
+
 ---
 
 ## 4. Infoscreen koppeln

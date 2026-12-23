@@ -53,3 +53,10 @@ details summary { cursor: pointer; color: var(--link); font-size: 14px; }
 #ls-dots { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; justify-content: center; }
 .ls-dot { width: 12px !important; height: 12px; padding: 0 !important; border-radius: 50%; background: #33406a !important; }
 .ls-dot.on { background: var(--link) !important; }
+
+/* Shellys */
+.sh-row, .sh-rule { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.sh-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sh-row form, .sh-actions { display: flex; gap: 8px; margin: 0; flex-wrap: wrap; }
+.sh-actions { margin-top: 8px; align-items: center; } .sh-actions form { margin: 0; }
+.sh-row button, .sh-actions button, .sh-actions .btn { width: auto; margin: 0; padding: 8px 14px; font: 14px system-ui, sans-serif; }

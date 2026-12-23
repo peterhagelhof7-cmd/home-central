@@ -51,6 +51,8 @@ DEFAULTS = {
     "hz_buf_min": "30", "hz_buf_max": "80",
     # Zuordnung Kesselwerte -> Rollen (JSON {rolle: adresse}), siehe history.ROLES
     "hz_roles": "",
+    # Shellys ueber den shelly-watcher (API v1); Automatiken stehen in shelly.json
+    "sh_on": "0", "sh_url": "", "sh_key": "", "sh_cycle_sec": "10",
     "termine": [],
 }
 
