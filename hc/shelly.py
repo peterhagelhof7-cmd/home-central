@@ -18,6 +18,7 @@ faengt daher nicht wieder bei null an.
 import asyncio
 import json
 import logging
+import math
 import os
 import re
 import secrets
@@ -50,6 +51,7 @@ LIMITS = {"minutes": (1, 1440), "pause": (1, 1440), "tries": (1, 20), "seconds":
 last = {"version": "", "actions": None}      # fuer Seite/Einstellungen
 _act_lock = asyncio.Lock()
 _tasks: set = set()
+_cycling: dict[str, tuple[float, float]] = {}    # Ziel -> (ausgeschaltet um, wieder an um)
 
 
 class NotDone(RuntimeError):
@@ -156,7 +158,7 @@ def norm(s: str) -> str:
 
 
 def targets() -> list[dict]:
-    """Alle schaltbaren Kanaele: {id, mac, comp, kind, label, names, on, status, power, locked}."""
+    """Alle schaltbaren Kanaele: {id, mac, comp, kind, label, names, on, status, power, locked, cycle}."""
     locked, out = set(_load()["locked"]), []
     for d in devices():
         comps = [c for c in d.get("components") or [] if c.get("kind") in KINDS]
@@ -174,8 +176,31 @@ def targets() -> list[dict]:
             out.append({"id": tid, "mac": d.get("mac"), "comp": c.get("id"), "kind": c.get("kind"), "label": label,
                         "names": {norm(n) for n in names if n} - {""}, "dev": norm(dev), "on": c.get("on"),
                         "status": d.get("status"), "power": power, "can": c.get("actions") or [],
-                        "locked": tid in locked, "at": d.get("values_at")})
+                        "locked": tid in locked, "at": d.get("values_at"),
+                        "cycle": _cycle_left(tid, c.get("on"), d.get("values_at"), d.get("status"))})
     return out
+
+
+def _cycle_left(tid: str, on, at, status) -> int | None:
+    """Laeuft ein "cycle"? Sekunden bis zum Wiedereinschalten, 0 = Bestaetigung steht aus, None = nein.
+
+    Beendet ist er erst mit einem Messwert von danach: Der shelly-watcher fragt nur in
+    Abstaenden ab, bis dahin stuende hier sonst faelschlich "aus".
+    """
+    if tid not in _cycling:
+        return None
+    start, back = _cycling[tid]
+    now, seen = time.time(), _ts(at)
+    if now > back + VERIFY_FOR or seen > back + 2 or (on and seen > start + 1):
+        return None
+    left = max(0, math.ceil(back - now))
+    return left if left or status == "online" else None
+
+
+def state_text(t: dict) -> str:
+    if t["cycle"] is not None:
+        return f"Cycle, wieder an in {t['cycle']} s" if t["cycle"] else "Cycle, warte auf Bestätigung"
+    return "nicht erreichbar" if t["status"] != "online" else "an" if t["on"] else "aus"
 
 
 def target(tid: str) -> dict | None:
@@ -231,11 +256,20 @@ async def act(tid: str, action: str, seconds: int = 0) -> str:
         if action == "cycle":
             if t["kind"] != "switch":
                 raise NotDone(f"{t['label']}: aus/ein geht nur bei Schaltern")
+            if t["cycle"]:
+                raise NotDone(f"{t['label']}: Cycle läuft schon, wieder an in {t['cycle']} s")
             if t["on"] is not True:      # sonst wuerde "cycle" etwas Ausgeschaltetes einschalten
                 raise NotDone(f"{t['label']} ist nicht eingeschaltet, nichts zu tun")
             body["seconds"] = seconds = max(CYCLE_RANGE[0], min(CYCLE_RANGE[1], seconds or cycle_seconds()))
         try:
             await _post_action(t["mac"], body)
+            _cycling.pop(tid, None)
+            if action == "cycle":
+                _cycling[tid] = (time.time(), time.time() + seconds)
+        except Unconfirmed:
+            if action == "cycle":
+                _cycling[tid] = (time.time(), time.time() + seconds)
+            raise
         finally:
             poller.refresh("shelly")
         if action == "cycle":
@@ -288,13 +322,14 @@ def is_command(text: str) -> bool:
 
 
 def _icon(t: dict) -> str:
+    if t["cycle"] is not None:
+        return "\U0001F7E1"
     return "\U0001F534" if t["status"] != "online" else "\U0001F7E2" if t["on"] else "⚪"
 
 
 def _line(t: dict) -> str:
-    state = "nicht erreichbar" if t["status"] != "online" else "an" if t["on"] else "aus"
-    return (f"{_icon(t)} {t['label']}: {state}"
-            + (f", {t['power']:.0f} W" if t["on"] and t["power"] is not None else "") + (" \U0001F512" if t["locked"] else ""))
+    return (f"{_icon(t)} {t['label']}: {state_text(t)}"
+            + (f", {t['power']:.0f} W" if t["on"] and t["cycle"] is None and t["power"] is not None else "") + (" \U0001F512" if t["locked"] else ""))
 
 
 def list_text() -> str:

@@ -405,6 +405,7 @@ home-central spricht nicht direkt mit den Shellys, sondern mit dem
   ersten Sicherung des Geräts. Geschaltet wird nur bei genau einem exakten Treffer, sonst kommen Vorschläge.
 - **cycle** schaltet der Shelly selbst wieder ein (Timer im Gerät). Deshalb funktioniert es auch, wenn am Shelly
   der Router hängt. Ein ausgeschalteter Shelly bleibt aus. Danach meldet home-central, ob er wieder an ist.
+  Solange steht als Zustand **Cycle, wieder an in … s** statt *aus* (Seite *Shellys* und Telegram-Liste).
 - Befehle, die älter als **2 min** sind (Internetausfall), werden nicht mehr ausgeführt.
 - Schalten kann **jeder in der Telegram-Gruppe**. Einzelne Kanäle lassen sich auf der Seite *Shellys* **sperren**;
   die Sperre gilt für Telegram, Automatik und Weboberfläche von home-central.

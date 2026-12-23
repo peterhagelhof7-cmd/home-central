@@ -10,17 +10,17 @@
 {% elif err %}<div class="msg">shelly-watcher nicht erreichbar: {{ err }}</div>
 {% elif can_act == False %}<div class="msg">Nur Anzeige: Im shelly-watcher ist unter Einstellungen &rarr; API &bdquo;Aktionen erlauben&ldquo; aus.</div>{% endif %}
 
-<div class="card">
+<div class="card" id="schalten"{% if targets|rejectattr("cycle", "none")|list %} data-cycle{% endif %}>
   <h2>Schalten</h2>
   <div class="sub">letzter Abruf {{ ago }} &middot; &bdquo;Aus/Ein&ldquo; schaltet nach {{ cycle_sec }} s von selbst wieder ein</div>
   {% for t in targets %}
   <div class="sh-row">
-    <div><span class="dot {{ 'bad' if t.status != 'online' else 'ok' if t.on else 'idle' }}"></span><b>{{ t.label }}</b>
-      <div class="st" style="margin:2px 0 0 16px">{{ 'nicht erreichbar' if t.status != 'online' else 'an' if t.on else 'aus' }}{% if t.on and t.power is not none and t.status == 'online' %} &middot; {{ '%.0f'|format(t.power) }} W{% endif %}{% if t.locked %} &middot; gesperrt{% endif %}</div></div>
+    <div><span class="dot {{ 'wait' if t.cycle is not none else 'bad' if t.status != 'online' else 'ok' if t.on else 'idle' }}"></span><b>{{ t.label }}</b>
+      <div class="st" style="margin:2px 0 0 16px">{{ state_text(t) }}{% if t.on and t.cycle is none and t.power is not none and t.status == 'online' %} &middot; {{ '%.0f'|format(t.power) }} W{% endif %}{% if t.locked %} &middot; gesperrt{% endif %}</div></div>
     {% if can_act and not t.locked and t.status == 'online' and not err %}
     <form method="post" action="/shelly/act" onsubmit="return sh_ask(event)" data-label="{{ t.label }}">
       <input type="hidden" name="target" value="{{ t.id }}">
-      {% if t.on %}<button name="action" value="off" class="red">Aus</button>
+      {% if t.on and t.cycle is none %}<button name="action" value="off" class="red">Aus</button>
       {% if t.kind == 'switch' %}<button name="action" value="cycle" class="grey">Aus/Ein</button>{% endif %}
       {% else %}<button name="action" value="on">Ein</button>{% endif %}
     </form>
@@ -114,5 +114,9 @@ return a==='on'||confirm(l+(a==='off'?' ausschalten?':' aus- und wieder einschal
 let s=(id,on)=>document.getElementById(id).style.display=on?'':'none';
 function u(){s('sh-host',t.value==='host');s('sh-sec',a.value==='cycle');s('sh-rep',a.value==='cycle'||a.value==='reboot');}
 t.onchange=a.onchange=u;u();})();
+// Waehrend eines Cycles nur die Karte "Schalten" erneuern, Eingaben im Formular bleiben stehen
+(function r(){let c=document.getElementById('schalten');if(!c||!('cycle' in c.dataset))return;
+setTimeout(async()=>{try{let h=await(await fetch('/shelly')).text();
+let n=new DOMParser().parseFromString(h,'text/html').getElementById('schalten');if(!n)return;c.replaceWith(n);}catch(e){}r();},2000);})();
 </script>
 {% endblock %}

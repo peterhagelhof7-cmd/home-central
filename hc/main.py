@@ -552,7 +552,7 @@ async def shelly_page(req: Request, msg: str = "", edit: str = ""):
     p, rows = poller.POLLERS["shelly"], shelly.rules()
     return templates.TemplateResponse(req, "shelly.html", {
         "msg": msg, "on": shelly.enabled(), "err": p.error, "ago": _ago(p.ok_ts), "can_act": shelly.last["actions"],
-        "targets": shelly.targets(), "rules": rows, "edit": next((x for x in rows if x["id"] == edit), None),
+        "targets": shelly.targets(), "state_text": shelly.state_text, "rules": rows, "edit": next((x for x in rows if x["id"] == edit), None),
         "actions": shelly.ACTIONS, "lim": shelly.LIMITS, "cycle_sec": shelly.cycle_seconds(),
         "events": shelly.events(), "tg_ok": telegram.configured(), "version": __version__})
 

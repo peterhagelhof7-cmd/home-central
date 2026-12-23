@@ -28,7 +28,7 @@ table { width: 100%; border-collapse: collapse; font-size: 14px; }
 td, th { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 th { color: var(--muted); font-weight: normal; }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
-.dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); } .dot.idle { background: #667; }
+.dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); } .dot.idle { background: #667; } .dot.wait { background: #e0a030; }
 .err { color: #f0a0a0; font-size: 12px; }
 #chat { height: 50vh; overflow-y: auto; background: var(--field); border-radius: 8px; padding: 10px; font-size: 15px; line-height: 1.5; }
 #chat .m { margin: 4px 0; } #chat b { color: var(--link); }
