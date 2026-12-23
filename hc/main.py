@@ -27,7 +27,7 @@ from . import config, device, heizung, history, meshcore, net, ntfy, poller, she
 from .sources import extra, kalender, muell, openmeteo, owm, simple
 from .tz import now
 
-__version__ = "0.13.0"
+__version__ = "0.13.1"
 HERE = os.path.dirname(__file__)
 log = logging.getLogger("hc")
 
