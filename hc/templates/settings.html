@@ -251,6 +251,20 @@
     Telegram-Gruppe Shellys schalten; einzelne lassen sich auf der Seite Shellys sperren.</div>
 </div>
 
+<div class="card" id="tanken"><h2>Tanken</h2><div class="sub">Kraftstoffpreise für den Telegram-Befehl &bdquo;tanken&ldquo; (Tankerkönig)</div>
+<form method="post" action="/settings/save"><input type="hidden" name="_card" value="tanken">
+  <label>API-Key {% if has.tk_key %}(gespeichert, leer lassen = behalten){% endif %}</label>
+  <input type="password" name="tk_key" value="" autocomplete="new-password" placeholder="{{ '••••••••' if has.tk_key else 'kostenlos: onboarding.tankerkoenig.de' }}">
+  <label>Breite / L&auml;nge (leer = Standort oben)</label>
+  <div class="row"><input type="text" name="tk_lat" value="{{ c.tk_lat }}" placeholder="z.B. 49.79"> <input type="text" name="tk_lon" value="{{ c.tk_lon }}" placeholder="z.B. 9.95"></div>
+  <label>Umkreis (km, max. 25)</label>
+  <input type="number" name="tk_radius" value="{{ c.tk_radius }}" min="1" max="25">
+  <button type="submit">Speichern</button>
+</form>
+  <form method="post" action="/settings/tanken/test"><button class="grey" type="submit">Abruf testen</button></form>
+  <div class="st">Bot: <b>tanken Benzin</b> (E10), <b>tanken Diesel</b> (B7), ohne Zusatz beides. Daten: <a href="https://www.tankerkoenig.de" target="_blank" rel="noopener" style="color:inherit">Tankerkönig</a> / MTS-K, CC BY 4.0. Abfrage nur auf Anforderung, höchstens alle 5 min.</div>
+</div>
+
 <div class="card" id="anbindung"><h2>Infoscreen-Anbindung</h2><div class="sub">im Infoscreen unter &bdquo;Datenquelle&ldquo; eintragen</div>
   <label>Server</label><code>http://{{ host }}</code>
   <label>API-Token</label><code>{{ api_token }}</code>

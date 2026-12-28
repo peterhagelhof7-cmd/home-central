@@ -23,11 +23,11 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import config, device, heizung, history, meshcore, net, ntfy, poller, shelly, telegram, therapy
+from . import config, device, heizung, history, meshcore, net, ntfy, poller, shelly, tanken, telegram, therapy
 from .sources import extra, kalender, muell, openmeteo, owm, simple
 from .tz import now
 
-__version__ = "0.13.1"
+__version__ = "0.14.0"
 HERE = os.path.dirname(__file__)
 log = logging.getLogger("hc")
 
@@ -200,16 +200,17 @@ async def settings_get(req: Request, msg: str = ""):
         "c": cfg, "slides": config.slide_catalog(), "termine": kalender.termine(), "bl": kalender.BL_NAMES,
         "catalog": muell.AWIDO_CATALOG, "msg": msg, "api_token": config.secret("api_token"),
         "host": req.url.hostname, "gw": simple.default_gateway(),
-        "has": {k: bool(str(cfg.get(k, "")).strip()) for k in ("owm_key", "n2yo_key", "nasa_key", "tg_token", "mc_key", "hz_key", "sh_key")},
+        "has": {k: bool(str(cfg.get(k, "")).strip()) for k in ("owm_key", "n2yo_key", "nasa_key", "tg_token", "mc_key", "hz_key", "sh_key", "tk_key")},
         "mc": meshcore.last, "mc_sel": meshcore.selected(), "mc_err": (poller.POLLERS["meshcore"].error if "meshcore" in poller.POLLERS else ""),
         "hz": heizung.last, "hz_err": poller.POLLERS["heizung"].error,
         "sh": shelly.last, "sh_err": poller.POLLERS["shelly"].error})
 
 
-SECRET_KEYS = {"owm_key", "n2yo_key", "nasa_key", "tg_token", "mc_key", "hz_key", "sh_key"}
+SECRET_KEYS = {"owm_key", "n2yo_key", "nasa_key", "tg_token", "mc_key", "hz_key", "sh_key", "tk_key"}
 SLIDE_KEY = re.compile(r"^sl_[a-z0-9_]{1,12}$")
 INT_LIMITS = {"brightness": (5, 100), "bl_floor": (0, 95), "slide_sec": (3, 120),
-              "hz_buf_min": (0, 90), "hz_buf_max": (20, 100), "sh_cycle_sec": shelly.CYCLE_RANGE}
+              "hz_buf_min": (0, 90), "hz_buf_max": (20, 100), "sh_cycle_sec": shelly.CYCLE_RANGE,
+              "tk_radius": tanken.RADIUS}
 
 
 @app.post("/settings/save")
@@ -540,6 +541,18 @@ async def heizung_test(req: Request):
     return RedirectResponse(f"/settings?msg={quote(msg)}#heizung", status_code=303)
 
 
+@app.post("/settings/tanken/test")
+async def tanken_test(req: Request):
+    if (r := need_login(req)):
+        return r
+    try:
+        rows, _ = await tanken.stations()
+        msg = f"Tankerkönig ok: {len(rows)} Tankstellen im Umkreis, {sum(bool(s.get('isOpen')) for s in rows)} offen"
+    except tanken.TankenError as e:
+        msg = f"Fehler: {e}"
+    return RedirectResponse(f"/settings?msg={quote(msg)}#tanken", status_code=303)
+
+
 # --- Shellys (shelly-watcher) -------------------------------------------------------
 def _sh_back(msg: str = "", anchor: str = ""):
     return RedirectResponse(f"/shelly?msg={quote(msg)}" + (f"#{anchor}" if anchor else ""), status_code=303)
@@ -717,7 +730,7 @@ def config_mirror() -> dict:
     sie im Geraet nie einen vorhandenen Key loeschen."""
     out = {}
     for k, v in config.all_values().items():
-        if k in MIRROR_SKIP or k.startswith(("sl_", "ntfy_", "mc_", "hz_", "sh_")):
+        if k in MIRROR_SKIP or k.startswith(("sl_", "ntfy_", "mc_", "hz_", "sh_", "tk_")):
             continue
         if k == "termine":
             v = json.dumps(v, ensure_ascii=False, separators=(",", ":"))

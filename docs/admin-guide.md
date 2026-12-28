@@ -123,6 +123,7 @@ Anmeldung mit dem Web-Passwort; nach 5 Fehlversuchen ist das Login 5 min gesperr
 | **Fritzbox** | Adresse (leer = Gateway von home-central) |
 | **Telegram** | Bot-Token (leer = behalten), Gruppen-Chat-ID |
 | **Weiterleitung an ntfy** | Aktiv, Gruppennachrichten, Bot-Antworten/Berichte, Warnungen, Server, Kanal; **Testnachricht senden**, **Neuen Kanal erzeugen** (siehe 3.5) |
+| **Tanken** | Tankerkönig-Key (leer = behalten), Ort (leer = Standort), Umkreis; **Abruf testen** (siehe 3.11) |
 | **Infoscreen-Anbindung** | Server-Adresse, API-Token, NTP-Server; **Neuen API-Token erzeugen** (gekoppelte Geräte holen ihn automatisch) |
 | **System** | Import des Infoscreen-Exports, Export der eigenen Einstellungen, Log-Download, Passwort ändern |
 
@@ -424,6 +425,24 @@ aus/ein, aus, ein oder neu starten.
   LAN/WLAN: Hängt auch der Switch oder Access Point am Shelly, geht nur `cycle`.
 - Regeln, Sperren und Zählerstand: `/var/lib/home-central/shelly.json` (nicht im Einstellungs-Export). Ein Neustart
   setzt die Zahl der Versuche nicht zurück.
+
+### 3.11 Tanken (ab 0.14.0)
+
+1. Kostenlosen Key unter <https://onboarding.tankerkoenig.de> beantragen (wird dort von Hand freigeschaltet).
+   Jede Installation braucht einen eigenen; Keys nicht veröffentlichen.
+2. **Einstellungen → Tanken**: Key eintragen, bei Bedarf eigenen Ort und Umkreis (1–25 km), **Speichern**,
+   dann **Abruf testen**.
+
+| Befehl (mit `@bot`) | Antwort |
+|---|---|
+| `tanken Benzin` | die 5 günstigsten offenen Tankstellen für E10 |
+| `tanken Diesel` | dasselbe für Diesel (B7) |
+| `tanken` | je 3 für beide Sorten |
+
+- Abgefragt wird nur auf Befehl; innerhalb von 5 Minuten gilt der letzte Abruf (Vorgabe von Tankerkönig).
+- Quelle: Tankerkönig mit Daten der Markttransparenzstelle für Kraftstoffe, CC BY 4.0. Die Antwort geht wie andere
+  Bot-Antworten auch an ntfy (3.5). Key und Ort werden nicht an den Infoscreen gespiegelt.
+- „Key existiert nicht oder ist deaktiviert“: Key prüfen; bei Sperre Tankerkönig anschreiben, keinen zweiten beantragen.
 
 ---
 

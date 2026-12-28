@@ -27,6 +27,8 @@ Kopplung, Betrieb, Fehlersuche).
 - **Shellys** über den [shelly-watcher](https://github.com/peterhagelhof7-cmd/shelly-watcher) (ab 1.3.0, API mit
   Schlüssel): Seite zum Schalten, Telegram-Befehle `@bot shelly`, `stop`/`start`/`cycle <Name>` und **Automatiken**
   wie „Internet 10 min nicht erreichbar → Router-Shelly aus- und wieder einschalten“ (Admin-Guide 3.10)
+- **Tanken**: `@bot tanken Benzin` (E10) oder `@bot tanken Diesel` (B7) nennt die günstigsten offenen Tankstellen im
+  Umkreis – Daten von [Tankerkönig](https://www.tankerkoenig.de) / MTS-K (CC BY 4.0), eigener kostenloser Key nötig (Admin-Guide 3.11)
 - **Medikamente (therapy)**: Medikamente je Person mit Packungsgröße, Dosis (täglich oder wöchentlich,
   halbe erlaubt) und Bestand; der Rest wird ausgerechnet. Sonntags mit der Kino-Vorschau kommt
   „Medikament nachbestellen“, bei knapper Reichweite sofort; `@bot therapy` zeigt alle Bestände.

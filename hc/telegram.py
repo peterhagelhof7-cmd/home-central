@@ -11,7 +11,7 @@ import time
 from collections import deque
 from datetime import date, datetime, timedelta
 
-from . import config, device, heizchart, heizung, meshcore, net, ntfy, poller, shelly, therapy
+from . import config, device, heizchart, heizung, meshcore, net, ntfy, poller, shelly, tanken, therapy
 from .history import current_value as hz_current, effective_roles as hz_effective_roles, roles as hz_roles  # "history" = Chatverlauf
 from .sources import extra, kalender, simple
 from .tz import TZ, now, today_iso
@@ -505,6 +505,7 @@ async def send_help():
         "• nachlegen – Empfehlung, wie viel Holz beim nächsten Anfeuern\n"
         "• shelly – alle Shellys mit Zustand\n"
         "• stop / start / cycle <Name> – Shelly aus / ein / aus und wieder ein (cycle <Name> 30s)\n"
+        "• tanken [Benzin|Diesel] – günstigste offene Tankstellen (Benzin = E10, Diesel = B7)\n"
         "• kino – aktuelles Kinoprogramm\n"
         "• kino preview – Programm ab nächster Woche\n"
         "• therapy – Medikamenten-Bestände (auch: medikamente)\n"
@@ -526,6 +527,8 @@ async def handle_command(text: str, sent_ts: float = 0):
     if "therapy" in low or "medikament" in low:
         # Gesundheitsdaten: nur Telegram, nicht an ntfy
         return await send(therapy.bot_text(), fwd=False)
+    if re.search(r"\btanken\b", cmd, re.I):
+        return await send(await tanken.text(cmd))
     if "kino" in low:
         return await send(extra.kino_text(poller.data("kino"), preview="kino preview" in low))
     if "vorhersage" in low:

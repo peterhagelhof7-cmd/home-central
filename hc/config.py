@@ -53,6 +53,8 @@ DEFAULTS = {
     "hz_roles": "",
     # Shellys ueber den shelly-watcher (API v1); Automatiken stehen in shelly.json
     "sh_on": "0", "sh_url": "", "sh_key": "", "sh_cycle_sec": "10",
+    # Tanken (Tankerkoenig): Ort leer = Standort (planes_lat/lon)
+    "tk_key": "", "tk_lat": "", "tk_lon": "", "tk_radius": "5",
     "termine": [],
 }
 
